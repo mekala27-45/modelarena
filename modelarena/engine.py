@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import html
 import json
+import math
 from pathlib import Path
 from typing import Dict, List
 
@@ -15,13 +16,29 @@ from .metrics import (
     holm_bonferroni,
     log_loss,
     macro_f1,
-    mean,
     paired_bootstrap_ci,
     paired_cohens_d,
     paired_randomization_pvalue,
     percentile,
 )
 from .ranking import bradley_terry_ratings, pareto_frontier, position_bias_audit
+
+
+def outcome_counts(scores_a, scores_b, slices):
+    """Count aligned correctness transitions without reserving a slice name."""
+    def empty():
+        return dict(both_correct=0, a_only=0, b_only=0, both_wrong=0)
+
+    total = empty()
+    groups = {}
+    keys = {(1, 1): "both_correct", (1, 0): "a_only", (0, 1): "b_only", (0, 0): "both_wrong"}
+    for a, b, name in zip(scores_a, scores_b, slices, strict=True):
+        if name not in groups:
+            groups[name] = empty()
+        key = keys[a, b]
+        total[key] += 1
+        groups[name][key] += 1
+    return {"overall": total, "slices": groups}
 
 
 def run_arena(
@@ -34,9 +51,24 @@ def run_arena(
 ) -> Dict[str, object]:
     """Run full offline statistical evaluation over an ArenaDataset."""
     models = list(dataset.predictions.keys())
-    bt_scores = bradley_terry_ratings(models, dataset.pairwise_matches)
-    bias = position_bias_audit(dataset.pairwise_matches)
-    unique_slices = sorted(set(dataset.slices))
+    n = len(dataset.query_ids)
+    if n == 0 or len(set(dataset.query_ids)) != n or len(models) < 2:
+        raise ValueError("expected unique queries and at least two models")
+    if any(len(v) != n for v in [dataset.y_true, dataset.slices, *dataset.predictions.values()]):
+        raise ValueError("each query must have one label, slice and prediction per model")
+    if n_resamples < 1 or not 0 < alpha < 1:
+        raise ValueError("expected positive resamples and 0 < alpha < 1")
+    if not 0 <= regression_drop_limit <= 1:
+        raise ValueError("expected a regression drop limit from 0 to 1")
+    votes = dataset.pairwise_matches
+    bt_scores = bradley_terry_ratings(models, votes) if votes else {}
+    bias = position_bias_audit(votes) if votes else None
+    indices: dict[str, list[int]] = {}
+    for i, name in enumerate(dataset.slices):
+        indices.setdefault(name, []).append(i)
+    unique_slices = sorted(indices)
+    slice_counts = {}
+    objectives = []
 
     leaderboard: List[Dict[str, object]] = []
     per_item_correct: Dict[str, List[float]] = {}
@@ -51,11 +83,21 @@ def run_arena(
         per_item_correct[model] = correct_vec
 
         slice_acc: Dict[str, float] = {}
+        slice_counts[model] = {}
         for sl in unique_slices:
-            idxs = [i for i, s in enumerate(dataset.slices) if s == sl]
-            slice_acc[sl] = round(mean([correct_vec[i] for i in idxs]), 4)
+            count = sum(correct_vec[i] for i in indices[sl])
+            slice_counts[model][sl] = count
+            slice_acc[sl] = round(count / len(indices[sl]), 4)
 
         acc = accuracy(dataset.y_true, y_pred)
+        latency = percentile(lats, 95)
+        try:
+            cost = math.fsum(x / n for x in costs) * 1000
+        except OverflowError as exc:
+            raise ValueError("cost exceeds the reporting range") from exc
+        if not math.isfinite(cost) or not math.isfinite(latency):
+            raise ValueError("latency or cost exceeds the reporting range")
+        objectives.append(dict(model=model, quality=acc, p95_ms=latency, cost_per_1k=cost))
         leaderboard.append(
             {
                 "model": model,
@@ -64,20 +106,22 @@ def run_arena(
                 "brier": round(brier_score(dataset.y_true, probs), 4),
                 "log_loss": round(log_loss(dataset.y_true, probs), 4),
                 "ece": round(expected_calibration_error(dataset.y_true, probs), 4),
-                "bt_rating": bt_scores[model],
-                "p95_ms": round(percentile(lats, 95), 2),
-                "cost_per_1k": round(sum(costs) * (1000.0 / max(1, len(costs))), 4),
+                "bt_rating": bt_scores.get(model),
+                "p95_ms": round(latency, 2),
+                "cost_per_1k": round(cost, 4),
                 "quality": round(acc, 4),
                 "slice_accuracy": slice_acc,
             }
         )
 
-    leaderboard.sort(key=lambda row: float(row["bt_rating"]), reverse=True)
-    frontier = set(pareto_frontier(leaderboard))
+    # Compare full precision before rounding the numbers for display.
+    quality = {row["model"]: row["quality"] for row in objectives}
+    leaderboard.sort(key=lambda r: -bt_scores[r["model"]] if votes else -quality[r["model"]])
+    frontier = set(pareto_frontier(objectives))
     for row in leaderboard:
         row["pareto_optimal"] = row["model"] in frontier
 
-    raw_pvals: Dict[str, float] = {}
+    raw_pvals: dict[tuple[str, str], float] = {}
     pair_rows: List[Dict[str, object]] = []
     for i in range(len(models)):
         for j in range(i + 1, len(models)):
@@ -90,15 +134,15 @@ def run_arena(
                 sa, sb, n_resamples=n_resamples, seed=seed + i * 31 + j
             )
             d = paired_cohens_d(sa, sb)
-            key = f"{ma} vs {mb}"
-            raw_pvals[key] = pval
+            raw_pvals[ma, mb] = pval
             pair_rows.append(
                 {
-                    "pair": key,
+                    "pair": f"{ma} vs {mb}",
                     "model_a": ma,
                     "model_b": mb,
                     "delta_acc": round(delta, 4),
-                    "ci_95": [round(ci_lo, 4), round(ci_hi, 4)],
+                    "ci": [round(ci_lo, 4), round(ci_hi, 4)],
+                    "outcomes": outcome_counts(sa, sb, dataset.slices),
                     "cohens_d": round(d, 3),
                     "raw_p": round(pval, 5),
                 }
@@ -106,29 +150,37 @@ def run_arena(
 
     adj_pvals = holm_bonferroni(raw_pvals)
     for row in pair_rows:
-        adj_p = adj_pvals[str(row["pair"])]
+        if alpha == 0.05:
+            row["ci_95"] = row["ci"]  # Keep the original default report field.
+        adj_p = adj_pvals[row["model_a"], row["model_b"]]
         row["holm_p"] = round(adj_p, 5)
         if adj_p < alpha:
-            row["verdict"] = f"{row['model_a']} wins" if float(row["delta_acc"]) > 0 else f"{row['model_b']} wins"
+            counts = row["outcomes"]["overall"]
+            winner = row["model_a"] if counts["a_only"] > counts["b_only"] else row["model_b"]
+            row["verdict"] = f"{winner} wins"
         else:
-            row["verdict"] = "statistical tie"
+            row["verdict"] = "inconclusive"
 
-    # Flag models that look competitive overall but drop sharply on a hard slice vs leader.
-    leader = leaderboard[0]
+    # Measure slice accuracy against the most accurate model, even if votes disagree.
+    leader = max(quality, key=quality.get)
     slice_regressions: List[Dict[str, object]] = []
-    for row in leaderboard[1:]:
+    for row in leaderboard:
+        name = row["model"]
+        if name == leader:
+            continue
         for sl in unique_slices:
-            lead_val = float(leader["slice_accuracy"][sl])  # type: ignore[index]
-            cur_val = float(row["slice_accuracy"][sl])  # type: ignore[index]
-            drop = lead_val - cur_val
+            size = len(indices[sl])
+            best, current = slice_counts[leader][sl], slice_counts[name][sl]
+            drop = (best - current) / size
             if drop >= regression_drop_limit:
                 slice_regressions.append(
                     {
                         "model": row["model"],
                         "slice": sl,
-                        "leader": leader["model"],
-                        "leader_acc": round(lead_val, 4),
-                        "model_acc": round(cur_val, 4),
+                        "leader": leader,
+                        "size": size,
+                        "leader_acc": round(best / size, 4),
+                        "model_acc": round(current / size, 4),
                         "drop": round(drop, 4),
                     }
                 )
@@ -137,6 +189,9 @@ def run_arena(
         "n_queries": len(dataset.query_ids),
         "n_resamples": n_resamples,
         "alpha": alpha,
+        "accuracy_leader": leader,
+        "regression_drop_limit": regression_drop_limit,
+        "slice_sizes": {sl: len(indices[sl]) for sl in unique_slices},
         "pareto_optimal_models": sorted(frontier),
         "position_bias": bias,
         "leaderboard": leaderboard,
@@ -146,64 +201,21 @@ def run_arena(
 
 
 def render_html_report(report: Dict[str, object], output_path: str | Path) -> Path:
-    """Write a self-contained static HTML report for quick inspection."""
-    rows_html = []
-    for row in report["leaderboard"]:  # type: ignore[index]
-        badge = "Pareto" if row["pareto_optimal"] else "Dominated"
-        rows_html.append(
-            f"<tr><td>{html.escape(str(row['model']))}</td>"
-            f"<td>{row['accuracy']:.4f}</td>"
-            f"<td>{row['macro_f1']:.4f}</td>"
-            f"<td>{row['brier']:.4f}</td>"
-            f"<td>{row['ece']:.4f}</td>"
-            f"<td>{row['bt_rating']:.1f}</td>"
-            f"<td>{row['p95_ms']:.1f} ms</td>"
-            f"<td>${row['cost_per_1k']:.3f}</td>"
-            f"<td>{badge}</td></tr>"
-        )
-
-    pairs_html = []
-    for p in report["pairwise_tests"]:  # type: ignore[index]
-        ci = p["ci_95"]
-        pairs_html.append(
-            f"<tr><td>{html.escape(str(p['pair']))}</td>"
-            f"<td>{p['delta_acc']:+.4f}</td>"
-            f"<td>[{ci[0]:+.4f}, {ci[1]:+.4f}]</td>"
-            f"<td>{p['cohens_d']:+.3f}</td>"
-            f"<td>{p['holm_p']:.5f}</td>"
-            f"<td>{html.escape(str(p['verdict']))}</td></tr>"
-        )
-
-    doc = f"""<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8" />
-  <title>ModelArena Offline Report</title>
-  <style>
-    body {{ font-family: system-ui, -apple-system, sans-serif; margin: 28px; background: #0f1419; color: #e6edf3; }}
-    table {{ border-collapse: collapse; width: 100%; margin: 14px 0 28px; font-family: ui-monospace, monospace; font-size: 13px; }}
-    th, td {{ border-bottom: 1px solid #263241; padding: 8px 10px; text-align: left; }}
-    th {{ color: #8b9bb0; }}
-    h1 {{ margin-top: 0; }}
-    .meta {{ color: #8b9bb0; font-size: 13px; }}
-  </style>
-</head>
-<body>
-  <h1>ModelArena Offline Comparison</h1>
-  <p class="meta">Queries: {report['n_queries']} | Bootstrap resamples: {report['n_resamples']} | Alpha: {report['alpha']} | Pareto optimal: {html.escape(', '.join(report['pareto_optimal_models']))}</p>
-  <h2>Leaderboard</h2>
-  <table>
-    <thead><tr><th>Model</th><th>Accuracy</th><th>Macro-F1</th><th>Brier</th><th>ECE</th><th>BT Rating</th><th>p95 Latency</th><th>Cost / 1k</th><th>Frontier</th></tr></thead>
-    <tbody>{''.join(rows_html)}</tbody>
-  </table>
-  <h2>Paired Tests (Holm-Bonferroni corrected)</h2>
-  <table>
-    <thead><tr><th>Pair</th><th>Delta Acc</th><th>95% CI</th><th>Cohen d</th><th>Holm p</th><th>Verdict</th></tr></thead>
-    <tbody>{''.join(pairs_html)}</tbody>
-  </table>
-</body>
-</html>
-"""
+    """Embed only aggregate data. User-provided labels stay text in the browser."""
+    payload = json.dumps(report, allow_nan=False).replace("<", "\\u003c")
+    template = Path(__file__).with_name("report.html").read_text(encoding="utf-8")
+    # Keep the pair table readable when local scripts are disabled.
+    lines = []
+    for pair in report["pairwise_tests"]:
+        lo, hi = pair["ci"]
+        fields = [
+            pair["model_a"], pair["model_b"], f"{pair['delta_acc']:+.4f}",
+            f"[{lo:+.4f}, {hi:+.4f}]", f"{pair['cohens_d']:+.3f}",
+            f"{pair['raw_p']:.5f}", f"{pair['holm_p']:.5f}", pair["verdict"],
+        ]
+        cells = "".join(f"<td>{html.escape(str(x))}</td>" for x in fields)
+        lines.append(f"<tr>{cells}</tr>")
+    doc = template.replace("<!--PAIR_ROWS-->", "".join(lines)).replace("<!--ARENA_DATA-->", payload)
     path = Path(output_path)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(doc, encoding="utf-8")
@@ -213,5 +225,5 @@ def render_html_report(report: Dict[str, object], output_path: str | Path) -> Pa
 def save_json_report(report: Dict[str, object], output_path: str | Path) -> Path:
     path = Path(output_path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(report, indent=2), encoding="utf-8")
+    path.write_text(json.dumps(report, indent=2, allow_nan=False), encoding="utf-8")
     return path

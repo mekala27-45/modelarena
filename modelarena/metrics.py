@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import math
 import random
-from typing import Dict, List, Sequence, Tuple
+from typing import Dict, Hashable, List, Sequence, Tuple, TypeVar
+
+K = TypeVar("K", bound=Hashable)
 
 
 def mean(values: Sequence[float]) -> float:
@@ -152,13 +154,13 @@ def paired_cohens_d(scores_a: Sequence[float], scores_b: Sequence[float]) -> flo
     return (m / std) if std > 1e-12 else 0.0
 
 
-def holm_bonferroni(pvalues: Dict[str, float]) -> Dict[str, float]:
+def holm_bonferroni(pvalues: Dict[K, float]) -> Dict[K, float]:
     """Adjust p-values using the Holm-Bonferroni step-down procedure."""
     if not pvalues:
         return {}
     m = len(pvalues)
     ordered = sorted(pvalues.items(), key=lambda kv: kv[1])
-    adjusted: Dict[str, float] = {}
+    adjusted: Dict[K, float] = {}
     running_max = 0.0
     for idx, (key, pval) in enumerate(ordered):
         factor = m - idx

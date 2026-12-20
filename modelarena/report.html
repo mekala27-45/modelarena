@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>ModelArena Offline Comparison</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#172441;--slate:#526077;--rule:#dce2e9;--blue:#3c49b4;--gain:#007959;--loss:#ac3d23}
+body{margin:0;background:#f6f7fa;color:var(--ink);font:15px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main,header>div{width:min(1080px,93%);margin:auto}
+header{background:white;border-bottom:1px solid var(--rule)}
+header>div,.pick,.between,.inset,.legend{display:flex;align-items:center;gap:16px}
+header>div{min-height:64px;gap:10px}
+.logo{display:grid;grid-template-columns:repeat(3,5px);align-items:end;gap:3px;padding:7px;background:var(--blue);border-radius:9px}
+.logo i{border-radius:1px;background:white;height:9px}.logo i:nth-child(2){height:20px}.logo i:nth-child(3){height:14px}
+.brand{font-size:19px;letter-spacing:-.6px}
+#source{margin-left:auto;text-align:right}
+small,.muted,footer,p{color:var(--slate)}
+small,footer,.legend{font-size:13px}
+main{padding:34px 0 28px}
+h1,h2,p{margin:0}
+h1{font-size:clamp(27px,3.6vw,40px);letter-spacing:-1.4px;line-height:1.2}
+h2,summary{font-size:20px;letter-spacing:-.6px}
+summary{font-weight:650;cursor:pointer}
+.between{justify-content:space-between;flex-wrap:wrap}
+.pick{gap:10px}
+label{font-size:12px;font-weight:650;color:var(--slate);min-width:0}
+select,button{display:block;margin:5px 0 0;border:1px solid #cdd5df;background:white;padding:9px 10px;border-radius:7px;color:var(--ink);font:600 14px system-ui;cursor:pointer}
+select{width:clamp(145px,17vw,200px);text-overflow:ellipsis}
+button{font-size:20px;line-height:20px;margin-top:22px}
+button:hover,select:hover{border-color:var(--blue)}
+:focus-visible{outline:3px solid #8093fd;outline-offset:3px}
+.panel{background:white;border-radius:14px;border:1px solid var(--rule);margin:20px 0 0;overflow:hidden}
+.inset{align-items:stretch;background:#19284a;color:white;padding:26px 28px;gap:28px}
+.hero{flex:2;min-width:0;align-self:center}
+.eyebrow{font-weight:700;letter-spacing:1.4px;font-size:11px;text-transform:uppercase;color:#bbc7f4}
+#delta{font-size:clamp(37px,5vw,54px);font-weight:650;letter-spacing:-2px;line-height:1.3;margin:3px 0}
+#summary{color:#edf1ff}
+#stats{flex:1.1;min-width:270px;padding-left:30px;border-left:1px solid #415074;align-self:center}
+#stats div{display:flex;justify-content:space-between;align-items:baseline;gap:16px;padding:4px 0;color:#cbd6f6;font-size:13px}
+#stats b{color:white;font-weight:600;text-align:right}
+.pad{padding:22px 28px}
+.bar{display:flex;height:20px;border-radius:5px;overflow:hidden;background:#f4f6fa;margin:12px 0}
+.bar i{flex-basis:0}
+.legend{justify-content:space-between;display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.legend i{height:10px;width:10px;display:inline-block;border-radius:3px;margin-right:7px}
+.legend strong{font-size:18px;margin-left:7px}
+.scroll{overflow:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:13px 15px;text-align:right;border-bottom:1px solid #e8edf3;white-space:nowrap}
+th:first-child,td:first-child{text-align:left;padding-left:28px;max-width:240px;overflow-wrap:anywhere;white-space:normal;font-weight:600}
+th:last-child,td:last-child{padding-right:28px}
+tbody tr:last-child td{border-bottom:0}
+thead{background:#f6f8fc;color:var(--slate);font-size:12px}
+th{font-weight:600}
+tr:hover td{background:#f7f9ff}
+.up,.down{font-weight:650}.up{color:var(--gain)}.down{color:var(--loss)}
+.note{font-size:13px;padding:14px 28px;background:#f8f9fc;border-top:1px solid var(--rule);overflow-wrap:anywhere}
+.hint{font-size:14px;margin:5px 0 0}
+footer{padding:18px 3px 0;overflow-wrap:anywhere}
+@media(max-width:760px){
+ main{padding-top:22px}.inset,.pad{padding:19px 16px}.inset{flex-direction:column;gap:14px}
+ .hero,#stats{width:100%}#stats{border-left:none;border-top:1px solid #415074;padding:10px 0 0;min-width:0}
+ .legend{grid-template-columns:1fr 1fr;gap:7px}.pick{width:100%;gap:6px}.pick label{flex:1}
+ select{width:100%;padding:9px 5px;font-size:13px}.note{padding:13px 16px}
+ th:first-child,td:first-child{padding-left:16px;max-width:150px}th:last-child,td:last-child{padding-right:16px}
+ th,td{padding:11px 9px}.brand{font-size:17px}#source{font-size:11px}
+ .slices thead{display:none}.slices,.slices tbody,.slices tr{display:block}
+ .slices tr{padding:10px 16px;border-top:1px solid var(--rule);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+ .slices td,.slices td:first-child,.slices td:last-child{padding:0;white-space:normal;border:0;text-align:left;max-width:none}
+ .slices td:before{display:block;content:attr(data-label);color:var(--slate);font-size:11px;font-weight:500}
+ .slices td:first-child{grid-column:span 2}
+}
+</style>
+</head>
+<body>
+<header><div><span class="logo" aria-hidden="true"><i></i><i></i><i></i></span>
+<strong class="brand">ModelArena</strong><small id="source"></small></div></header>
+<main>
+<div class="between">
+<div><h1>What changes if we switch?</h1><p class="hint" id="context"></p></div>
+<div class="pick">
+<label>Baseline<select id="base"></select></label>
+<button type="button" id="swap" aria-label="Swap models" title="Swap models">⇄</button>
+<label>Candidate<select id="candidate"></select></label>
+</div></div>
+<noscript><style>.pick,main>section{display:none}</style>Open the table below for the test results. Enable JavaScript to explore the groups.</noscript>
+<section class="panel" aria-label="Selected comparison" aria-live="polite">
+<div class="inset">
+<div class="hero"><div class="eyebrow">Accuracy change · percentage points</div>
+<div id="delta"></div><div id="summary"></div></div>
+<div id="stats"></div>
+</div>
+<div class="pad"><h2>Where the predictions changed</h2>
+<div class="bar" id="bar" aria-hidden="true"></div><div id="legend" class="legend"></div></div>
+</section>
+<section class="panel">
+<div class="pad"><h2>Accuracy by group</h2><p class="hint">Each row compares the same queries. Groups are ordered by change, worst first.</p></div>
+<table class="slices" aria-label="Accuracy by group"><thead><tr>
+<th>Group</th><th>Queries</th><th>Baseline</th><th>Candidate</th><th>Change</th><th>Fixed</th><th>Lost</th>
+</tr></thead><tbody id="groups"></tbody></table>
+<p id="detail" class="note"></p>
+</section>
+<section class="panel">
+<div class="pad"><h2>Quality, latency and cost</h2>
+<p class="hint">A model leaves the frontier if a competitor improves accuracy, latency or cost without losing ground on the other two.</p></div>
+<div class="scroll" tabindex="0" role="region" aria-label="Model results">
+<table aria-label="Model results"><thead><tr><th>Model</th><th>Accuracy</th><th>Macro F1</th><th>Brier</th><th>ECE</th><th id="bt">BT rating</th><th>p95</th><th>USD / 1k</th><th>Frontier</th></tr></thead>
+<tbody id="models"></tbody></table>
+</div><p class="note" id="ranking"></p></section>
+<details class="panel">
+<summary class="pad">All paired tests</summary>
+<div class="scroll" tabindex="0" role="region" aria-label="Paired tests">
+<table aria-label="All paired tests"><thead><tr><th>Model A</th><th>Model B</th><th>A − B</th><th>Interval</th><th>Cohen’s d</th><th>Raw p</th><th>Holm p</th><th>Result</th></tr></thead>
+<tbody><!--PAIR_ROWS--></tbody></table></div>
+<p class="note">This table keeps the original pair order. Differences and intervals use accuracy on a 0 to 1 scale.</p>
+</details>
+<footer id="methods"></footer>
+</main>
+<script id="data" type="application/json"><!--ARENA_DATA--></script>
+<script>
+'use strict';
+const el = id => document.getElementById(id);
+const report = JSON.parse(el('data').textContent);
+const rows = report.leaderboard;
+const base = el('base'), candidate = el('candidate');
+const names = rows.map(r => r.model);
+const make = (tag, text) => {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  return node;
+};
+const pct = n => (100*n).toFixed(1)+'%';
+const pp = n => (n > 0 ? '+' : '')+(100*n).toFixed(2);
+const color = n => n > 0 ? 'up' : n < 0 ? 'down' : '';
+const tableRow = (body, values) => {
+  const tr = make('tr');
+  for (const value of values) tr.append(make('td',value));
+  el(body).append(tr);
+  return tr;
+};
+const fromCsv = report.source === 'csv';
+el('source').textContent = fromCsv ? 'CSV import · Offline' : report.source === 'synthetic' ? 'Synthetic benchmark · Offline' : 'Offline comparison';
+el('context').textContent = report.n_queries.toLocaleString('en-US')+' paired queries across '+names.length+' models';
+const votes = report.position_bias;
+el('bt').hidden = !votes;
+for(const r of rows){
+  const values = [r.model,pct(r.accuracy),r.macro_f1.toFixed(3),r.brier.toFixed(4),r.ece.toFixed(4)];
+  if(votes) values.push(r.bt_rating.toFixed(1));
+  values.push(r.p95_ms.toFixed(2)+' ms','$'+r.cost_per_1k.toFixed(4),r.pareto_optimal?'Yes':'No');
+  tableRow('models', values);
+}
+el('ranking').textContent = votes ? 'Bradley–Terry ratings use pairwise votes. The group comparisons above measure accuracy.' : 'This file has no preference votes. Models are ordered by accuracy.';
+for (const select of [base,candidate]){
+  names.forEach((name,i)=>select.add(new Option(name,String(i))));
+}
+candidate.selectedIndex = names.indexOf(report.accuracy_leader);
+base.selectedIndex = names.findIndex(name=>name!==report.accuracy_leader);
+function swap(){
+  const before = base.value;
+  base.value = candidate.value;
+  candidate.value = before;
+  render();
+}
+el('swap').addEventListener('click',swap);
+let previous;
+function update(e){
+  if(base.value===candidate.value){
+    const other = e.target===base?candidate:base;
+    other.value = previous[e.target.id];
+  }
+  render();
+}
+base.addEventListener('change',update);
+candidate.addEventListener('change',update);
+function render(){
+  previous = {base:base.value,candidate:candidate.value};
+  const left = names[base.selectedIndex], right = names[candidate.selectedIndex];
+  const pair = report.pairwise_tests.find(p=>
+    (p.model_a===left && p.model_b===right) || (p.model_a===right && p.model_b===left));
+  const forward = pair.model_a===right;
+  const change = c => {
+    const fixed = forward ? c.a_only : c.b_only;
+    const lost = forward ? c.b_only : c.a_only;
+    const n = fixed+lost+c.both_correct+c.both_wrong;
+    return {fixed,lost,n,delta:(fixed-lost)/n,old:(c.both_correct+lost)/n,next:(c.both_correct+fixed)/n};
+  };
+  const all = pair.outcomes.overall;
+  const r = change(all);
+  const ci = forward ? pair.ci : [-pair.ci[1],-pair.ci[0]];
+  el('delta').textContent = pp(r.delta)+' pp';
+  el('summary').textContent = pct(r.old)+' → '+pct(r.next)+' accuracy. The candidate fixed '+r.fixed+' and lost '+r.lost+' of the '+r.n+' queries.';
+  const stats = el('stats');
+  stats.replaceChildren();
+  const confidence = Number((100*(1-report.alpha)).toFixed(4));
+  for (const [label,value] of [[confidence+'% interval',pp(ci[0])+' to '+pp(ci[1])+' pp'],['Holm p-value',pair.holm_p.toFixed(5)],['Overall result',pair.verdict==='inconclusive'?'Inconclusive':r.delta>0?'Candidate wins':'Baseline wins']]){
+    const row=make('div');
+    row.append(make('span',label),make('b',value));
+    stats.append(row);
+  }
+  el('bar').replaceChildren();
+  el('legend').replaceChildren();
+  for (const [label,count,fill] of [['Both correct',all.both_correct,'#515fc0'],['Fixed',r.fixed,'#079376'],['Lost',r.lost,'#d55d33'],['Both wrong',all.both_wrong,'#9ba9c2']]){
+    const bar=make('i'),key=make('i'),item=make('div');
+    bar.style.flexGrow=count;
+    bar.style.background=key.style.background=fill;
+    el('bar').append(bar);
+    item.append(key,label,make('strong',count));
+    el('legend').append(item);
+  }
+  const groups=Object.entries(pair.outcomes.slices).map(([name,c])=>({name,...change(c)}));
+  groups.sort((a,b)=>a.delta-b.delta || a.name.localeCompare(b.name));
+  el('groups').replaceChildren();
+  const labels = Array.from(document.querySelectorAll('.slices th'),th=>th.textContent);
+  for(const g of groups){
+    const tr=tableRow('groups',[g.name,g.n,pct(g.old),pct(g.next),pp(g.delta)+' pp',g.fixed,g.lost]);
+    tr.cells[4].className=color(g.delta);
+    Array.from(tr.cells).forEach((td,i)=>td.dataset.label=labels[i]);
+  }
+  const worst=groups[0];
+  el('detail').textContent = (worst.delta<0 ? 'Largest decline in “'+worst.name+'” ('+worst.n+' queries). ' : 'No group lost accuracy. ')+'Group changes describe this sample. Only the overall comparison was tested.';
+}
+el('methods').textContent = 'The paired bootstrap interval uses '+report.n_resamples.toLocaleString('en-US')+' resamples per pair. The sign-flip test uses Holm correction across '+report.pairwise_tests.length+' comparisons at α = '+report.alpha+'. The intervals are unadjusted. An inconclusive result does not establish equal performance.';
+render();
+</script>
+</body>
+</html>

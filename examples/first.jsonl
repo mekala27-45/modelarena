@@ -1,0 +1,11 @@
+{"item_id":"invoice-108","text":"Refund within 30 days.","correct":true,"tokens":4}
+{"item_id":"parcel-265","text":"Escalate to carrier support.","correct":true,"tokens":5}
+{"item_id":"account-104","text":"Cancel at the end of the month.","correct":false,"tokens":7}
+{"item_id":"order-913","text":"Hold the order until Monday.","correct":false,"tokens":6}
+{"item_id":"invoice-331","text":"Ask for a copy of the purchase order.","correct":false,"tokens":8}
+{"item_id":"plan-106","text":"Send receipt.","correct":true,"tokens":3}
+{"item_id":"account-721","text":"Use the contact form for this request.","tokens":7}
+{"item_id":"parcel-532","text":"The parcel is in transit.","correct":true,"tokens":6}
+{"item_id":"plan-219","text":"Keep the existing plan.","correct":true,"tokens":5}
+{"item_id":"ticket-992","text":"Call the service desk.","correct":true,"tokens":4}
+{"item_id":"order-204","text":"Confirm the order number.","correct":false,"tokens":5}

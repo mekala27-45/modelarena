@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';script-src 'unsafe-inline';base-uri 'none';form-action 'none'">
+<title>ModelArena · Output changes</title>
+<style>
+*{box-sizing:border-box} :root{--bg:#12141c;--fg:#f5f3ee;--mute:#a6adbf;--rule:#343845;--hot:#ffb5a3;--ok:#7ef2c8;--acid:#d5f453;--mono:Consolas,'Liberation Mono',monospace;color-scheme:dark}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,sans-serif;overflow-wrap:anywhere}
+main,header,footer{max-width:1450px;margin:auto;padding:0 4vw}
+header,nav,.row,.block,.tools,.title{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{padding-block:22px;border-bottom:1px solid var(--rule)}
+b.brand{font-size:21px;letter-spacing:-1px}
+.logo{color:var(--acid);font:bold 21px var(--mono);letter-spacing:-4px;margin-right:13px}
+h1,h2,p{margin:0}
+h1{font-size:clamp(35px,4vw,64px);letter-spacing:-.063em;line-height:1.1}
+h2{font:600 clamp(19px,2vw,32px)/1.25 var(--mono);overflow-wrap:anywhere}
+.title{padding:36px 0 22px;align-items:end}
+small,.meta,footer,#stats,#legend{color:var(--mute);font:13px/1.6 var(--mono)}
+#stats{font-size:14px;margin-top:9px;max-width:850px}
+button,input,select{font:inherit;color:inherit;min-width:0;max-width:100%;padding:10px 13px;border-radius:4px;border:1px solid #4b5060;background:#1c202d}
+button{cursor:pointer;font-size:14px;font-weight:600}
+button:hover:not(:disabled),button[aria-pressed="true"]{border-color:var(--acid)}
+button:disabled{opacity:.5;cursor:default}
+button.primary{background:var(--acid);color:var(--bg);border-color:transparent}
+:focus-visible{outline:2px solid white;outline-offset:2px}
+#strip{display:flex;gap:2px;margin:5px 0 14px}
+#strip button{flex:1;border:none;min-width:0;border-radius:0;height:25px;padding:0}
+#strip button[aria-pressed=true]{box-shadow:0 4px var(--fg)}
+.lost{--shade:var(--hot)}.fixed{--shade:var(--ok)}.grade_only{--shade:#e3abff}.added,.missing{--shade:#ffc865}.edited,.ungraded_edit{--shade:#96aaff}.same,.ungraded{--shade:#51596c}
+#strip button,.dot{background:var(--shade)}
+#legend{display:flex;gap:17px;flex-wrap:wrap}
+.dot{display:inline-block;margin-right:7px;width:8px;height:8px}
+.workspace{display:grid;grid-template-columns:minmax(250px,27%) minmax(0,1fr);margin:28px 0 14px;border-block:1px solid var(--rule)}
+aside{border-right:1px solid var(--rule);padding:20px 20px 20px 0}
+aside input,select{width:100%;font-size:15px}
+aside input{margin:10px 0}
+#queue{max-height:415px;overflow:auto;padding:3px}
+#queue button{width:100%;border:0;display:block;white-space:normal;text-align:left;background:none;font:15px/1.4 var(--mono);padding:11px;border-left:3px solid transparent}
+#queue button:hover{background:#232838}
+#queue button[aria-pressed=true]{border-color:var(--acid);background:#2c3142}
+#queue small{display:block;margin-left:15px}
+article{padding:28px 0 25px 30px;min-width:0}
+#flag{color:var(--shade);font:600 13px var(--mono);text-transform:uppercase;letter-spacing:1px}
+#flag.same,#flag.ungraded{color:var(--mute)}
+#key{margin-top:14px}
+#details{padding:12px 0 21px}
+.compare{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;background:var(--rule);border:1px solid var(--rule)}
+.side{background:#1a1d28;min-width:0;padding:18px}
+.block{font:14px var(--mono);letter-spacing:.5px;margin-bottom:4px}
+pre{white-space:pre-wrap;word-break:break-word;margin:22px 0 0;min-height:140px;max-height:410px;overflow:auto;font:17px/1.8 var(--mono);tab-size:3}
+mark{background:#733832;color:#ffe2d7;border-bottom:1px solid var(--hot)}
+#right mark{background:#185649;color:#ceffeb;border-color:var(--ok)}
+#why{margin:18px 0;color:#c5cada}
+footer{padding-block:12px 36px}
+#empty{font-size:18px;color:var(--mute);padding:24px}
+@media(max-width:820px){.workspace{display:flex;flex-direction:column}article{padding:21px 0;order:-1}aside{border-top:1px solid var(--rule);border-right:0;padding-right:0}.title{padding:22px 0 10px}#legend{gap:6px 13px}.tools{gap:7px}#strip{gap:1px}.tools button{font-size:13px;padding:9px}.compare{grid-template-columns:1fr}pre{min-height:0;margin-top:12px;font-size:15px}.side{padding:13px}header{padding-block:13px}#queue{max-height:230px}}
+</style>
+</head><body>
+<header><b class="brand"><span class="logo" aria-hidden="true">///</span>ModelArena</b><span id="exposure" class="meta"></span></header>
+<main>
+<div class="title"><div><h1>Output changes</h1><p id="stats"></p></div><button id="export">Save review JSON ↓</button></div>
+<div id="strip" aria-label="Visible records"></div><div id="legend"></div>
+<div class="workspace">
+<aside>
+<select id="filter" aria-label="Filter records"><option value="review">Review changes</option><option value="open">Unreviewed changes</option><option value="all">All records</option><option value="flips">Changed grades</option><option value="grade_only">Same text, new grade</option><option value="unpaired">Missing or added</option><option value="spacing">Spacing only</option><option value="ungraded">Incomplete grades</option></select>
+<input type="search" placeholder="Find an item ID" aria-label="Find an item ID" id="find" maxlength="300">
+<div id="queue"></div>
+</aside>
+<article><p id="empty" hidden>No matching records. Choose a different filter or clear your search.</p>
+<div id="case">
+<div class="row"><span id="flag"></span><span id="position" class="meta"></span></div>
+<h2 id="key"></h2><div id="details" class="meta"></div>
+<div class="compare"><section id="left" class="side"></section><section id="right" class="side"></section></div>
+<p id="why"></p>
+<nav><div class="tools"><button id="prev" aria-label="Previous record">←</button><button id="next" aria-label="Next record">→</button><button id="space" aria-pressed="false">Show spaces</button></div><button class="primary" id="mark">Mark reviewed</button></nav>
+</div></article>
+</div>
+</main>
+<footer>J / K move through the selected records. The strip shows the current page of up to 50 cases. Review marks stay in memory until you close or reload. The export contains identifiers and review marks only. Grades come from the input files.</footer>
+<script>
+'use strict';
+const report=/* REPORT */;
+const $=id=>document.getElementById(id);
+const names={lost:'Lost',grade_only:'Grade only',fixed:'Fixed',missing:'Missing',added:'Added',ungraded_edit:'Edited, ungraded',edited:'Edited',ungraded:'Ungraded',same:'Unchanged'};
+const rows=report.rows, c=report.counts, reviewed=new Set();
+const changes=r=>!['same','ungraded'].includes(r.status);
+const isFlip=r=>['lost','fixed','grade_only'].includes(r.status);
+const desc=r=>names[r.status]+(r.spacing_only?' · spacing':'');
+const text=(tag,copy,cls='')=>{const node=document.createElement(tag);node.textContent=copy;node.className=cls;return node};
+const filters={
+  review:changes,open:r=>changes(r)&&!reviewed.has(r),all:()=>true,flips:isFlip,
+  grade_only:r=>r.status==='grade_only',unpaired:r=>!r.before||!r.after,spacing:r=>r.spacing_only,
+  ungraded:r=>Boolean(r.before&&r.after&&(r.before.correct===null||r.after.correct===null))
+};
+let selected=[],index=0,spaces=false;
+$('exposure').textContent=report.include_text?'Original outputs included':'Output text withheld';
+$('stats').textContent=c.paired+' paired · '+c.changed+' text changes · '+c.graded_pairs+' fully graded pairs · '+c.grade_only+' grade-only changes · '+(c.added+c.missing)+' unpaired';
+const priority=Object.keys(names);
+rows.sort((a,b)=>priority.indexOf(a.status)-priority.indexOf(b.status));
+for(const status of priority) {
+  const count=rows.filter(r=>r.status===status).length;
+  if (!count) continue;
+  const node=text('span',names[status]+' '+count);
+  node.prepend(text('i','','dot '+status));
+  $('legend').append(node);
+}
+function side(node,title,entry) {
+  const grade=!entry?'Absent':entry.correct===null?'No grade':entry.correct?'Correct':'Incorrect';
+  const heading=text('div',title,'block');
+  heading.append(text('strong',grade));
+  const info=entry?'Line '+entry.line+' · '+(entry.tokens===null?'Tokens unavailable':entry.tokens+' tokens'):'No matching key';
+  const code=text('pre','');
+  node.replaceChildren(heading,text('small',info),code);
+  if (!entry) code.textContent='No record in this file.';
+  else if (!entry.parts) code.textContent='Text omitted from this report.';
+  else {
+    for(const [changed,part] of entry.parts) {
+      const rendered=spaces?part.replaceAll(' ','·').replaceAll('\t','⇥').replaceAll('\n','↵\n').replaceAll('\r','␍'):part;
+      code.append(text(changed?'mark':'span',rendered));
+    }
+    if (!code.textContent) code.textContent='(empty response)';
+  }
+}
+function show(i) {
+  index=selected.length?(i+selected.length)%selected.length:0;
+  const r=selected[index];
+  $('case').hidden=!r;$('empty').hidden=!!r;
+  $('strip').replaceChildren();$('queue').replaceChildren();
+  if(!r) return;
+  const start=Math.floor(index/50)*50;
+  for(const [offset,record] of selected.slice(start,start+50).entries()){
+    const at=start+offset, line=desc(record)+(reviewed.has(record)?' · reviewed':'');
+    const b=text('button',record.item);
+    b.prepend(text('i','','dot '+record.status));
+    b.append(text('small',line+' · '+record.sample+' / '+record.temperature));
+    const bar=text('button','',record.status);
+    bar.title=record.item+' · '+line;
+    bar.setAttribute('aria-label','Jump to '+bar.title);
+    for(const button of [bar,b]){
+      button.setAttribute('aria-pressed',index===at);
+      button.onclick=()=>show(at);
+    }
+    $('queue').append(b);$('strip').append(bar);
+  }
+  const active=$('queue').children[index-start];
+  const pos=active.getBoundingClientRect(),bounds=$('queue').getBoundingClientRect();
+  if(pos.top<bounds.top||pos.bottom>bounds.bottom) $('queue').scrollTop+=pos.top-bounds.top;
+  $('position').textContent=(index+1)+' of '+selected.length+' · '+reviewed.size+' reviewed';
+  $('flag').textContent=desc(r);$('flag').className=r.status;
+  $('key').textContent=r.item;
+  $('details').textContent='Sample '+r.sample+' · Temperature '+r.temperature;
+  side($('left'),'Before',r.before);side($('right'),'After',r.after);
+  $('why').textContent=({
+    grade_only:'The text is identical. Check the label, grading rules and execution environment.',
+    missing:'The second file has no matching record. This case is excluded from paired counts.',
+    added:'The first file has no matching record. This case is excluded from paired counts.',
+    lost:'The earlier answer passed and the new one failed. Check the difference against the grading criteria.',
+    fixed:'The earlier answer failed and the new one passed.',
+    ungraded_edit:'The output changed. At least one grade is missing.',
+    ungraded:'The text is identical and at least one grade is missing.',
+    edited:'The output changed while the recorded grade stayed the same.',
+    same:'The response and grade stayed the same.'
+  })[r.status];
+  $('mark').textContent=reviewed.has(r)?'Undo review':'Mark reviewed';
+  $('space').disabled=!report.include_text;
+  $('prev').disabled=$('next').disabled=selected.length<2;
+}
+function list(i=0){
+  const q=$('find').value.toLowerCase();
+  selected=rows.filter(r=>filters[$('filter').value](r)&&r.item.toLowerCase().includes(q));
+  show(Math.min(i,selected.length-1));
+}
+$('filter').onchange=$('find').oninput=()=>list();
+$('prev').onclick=()=>show(index-1);
+$('next').onclick=()=>show(index+1);
+$('space').onclick=()=>{spaces=!spaces;$('space').setAttribute('aria-pressed',spaces);$('space').textContent=spaces?'Hide spaces':'Show spaces';show(index)};
+$('mark').onclick=()=>{
+  const r=selected[index];
+  if(reviewed.has(r)) reviewed.delete(r);else reviewed.add(r);
+  list(index);
+};
+$('export').onclick=()=>{
+  const data=rows.filter(r=>reviewed.has(r)).map(({item,sample,temperature})=>({item_id:item,sample,temperature,reviewed:true}));
+  const link=text('a','');
+  link.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
+  link.download='reviewed-items.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),2000);
+};
+document.addEventListener('keydown',event=>{
+  if(event.metaKey||event.altKey||event.ctrlKey||event.target.matches('input,select'))return;
+  if(event.key==='j')show(index+1);
+  if(event.key==='k')show(index-1);
+});
+if(!rows.some(changes))$('filter').value='all';
+list();
+</script></body>
+</html>

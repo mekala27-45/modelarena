@@ -1,0 +1,11 @@
+{"item_id":"order-204","text":"Confirm the order number.","correct":false,"tokens":5}
+{"item_id":"ticket-992","text":"Contact the service desk.","correct":true,"tokens":4}
+{"item_id":"plan-219","text":"Keep the existing plan.","correct":true,"tokens":5}
+{"item_id":"ticket-826","text":"Confirm the original shipping address.","correct":true,"tokens":5}
+{"item_id":"account-721","text":"Use the billing form for this request.","tokens":7}
+{"item_id":"plan-106","text":"Send  receipt.\n","correct":true,"tokens":3}
+{"item_id":"invoice-331","text":"Ask for a copy of the purchase order.","correct":true,"tokens":8}
+{"item_id":"order-913","text":"Hold the order until Tuesday.","correct":false,"tokens":6}
+{"item_id":"account-104","text":"Cancel at the end of the billing cycle.","correct":true,"tokens":8}
+{"item_id":"parcel-265","text":"Escalate to carrier support.","correct":true,"tokens":5}
+{"item_id":"invoice-108","text":"Refund within 14 days.","correct":false,"tokens":4}

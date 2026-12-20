@@ -71,6 +71,21 @@ The [generator](modelarena/data.py) also simulates pairwise preferences using sq
 
 The pipeline holds a complete query-by-model matrix in memory. Resampling work scales with the number of query rows per model, the number of pairs and the resample count. Use independent evaluation queries. Repeated observations from the same source may need a grouped analysis.
 
+## Inspect two text exports
+
+A response can change while its grade stays fixed. A grade can also flip when the text is identical. The output review pairs JSONL records by item ID, sample and temperature and separates these cases. It also keeps missing and added records visible. Use it before investigating a change in aggregate scores.
+
+```sh
+python -m modelarena.drift examples/first.jsonl examples/second.jsonl --include-text
+```
+
+Open `reports/changes.html`. Start with invoice-108 to compare the refund window. Choose **Same text, new grade** to find invoice-331. A grade changed despite identical wording. Check the label or grading environment before attributing that change to a model. The synthetic example deliberately reverses the second file.
+
+- Each line must contain a string `item_id` and a string `text`. The optional `sample` and `temperature` default to zero. Supply both explicitly for repeated generations. Duplicate keys are refused. Optional `correct` is boolean and `tokens` is a nonnegative integer. Missing grades remain unknown. Token counts alone do not identify a response edit.
+- Only matched keys enter paired counts. A change means exact string inequality. The spacing flag compares the strings after splitting on whitespace. It makes no claim about semantic equivalence. The JSON counts for fixed and lost include grade changes on identical text. The queue labels these separately as **Grade only**. No scores are inferred from text changes.
+- Both reports omit response text unless you pass `--include-text`. IDs and line numbers can still be sensitive. The review export includes only identifiers and review marks. Nothing is persisted by the browser unless you save it.
+- Use UTF-8 files up to 8 MB and 10,000 records each. Responses can contain up to 32,000 characters. Long comparisons fall back to highlighting both full responses when the product of token sequence lengths exceeds 65,536. Use `--out path/name` to select the output stem. The JSON file contains every pair, including records hidden by the current filter.
+
 ## Verify
 
 ```sh

@@ -67,11 +67,57 @@ def check(page, path):
     print(path.name, page.viewport_size, len(report["pairwise_tests"]) * 2, "directions passed")
 
 
+
+def check_changes(browser, root, width, height):
+    import subprocess
+    import sys
+
+    report = root / "reports" / "changes.html"
+    subprocess.run([
+        sys.executable, "-m", "modelarena.drift", "examples/first.jsonl",
+        "examples/second.jsonl", "--include-text"
+    ], cwd=root, check=True)
+    page = browser.new_page(viewport={"width": width, "height": height})
+    errors, remote = [], []
+    page.on("pageerror", lambda exc: errors.append(str(exc)))
+    page.on("request", lambda r: remote.append(r.url) if not r.url.startswith("file:") else None)
+    page.goto(report.as_uri())
+    expect(page.locator("#key")).to_have_text("invoice-108")
+    expect(page.locator("#left mark")).to_have_text("30")
+    expect(page.locator("#right mark")).to_have_text("14")
+    page.locator("#filter").select_option("grade_only")
+    expect(page.locator("#key")).to_have_text("invoice-331")
+    expect(page.locator("#left pre")).to_have_text("Ask for a copy of the purchase order.")
+    expect(page.locator("#right mark")).to_have_count(0)
+    page.locator("#mark").click()
+    page.locator("#filter").select_option("open")
+    expect(page.locator("#queue button")).to_have_count(8)
+    page.locator("#filter").select_option("spacing")
+    page.locator("#space").click()
+    expect(page.locator("#right pre")).to_contain_text("··")
+    page.locator("#filter").select_option("unpaired")
+    expect(page.locator("#right pre")).to_contain_text("No record")
+    page.locator("#next").click()
+    expect(page.locator("#left pre")).to_contain_text("No record")
+    page.locator("#find").fill("unmatched-key")
+    expect(page.locator("#empty")).to_be_visible()
+    page.locator("#find").fill("")
+    with page.expect_download() as result:
+        page.locator("#export").click()
+    reviewed = json.loads(Path(result.value.path()).read_text(encoding="utf-8"))
+    assert reviewed == [{"item_id":"invoice-331", "temperature":0, "sample":0, "reviewed":True}]
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    assert not errors and not remote, (errors, remote)
+    print("Reviewed queued changes at", width, "pixels")
+    page.close()
+
+
 if __name__ == "__main__":
     folder = Path(__file__).resolve().parents[1] / "reports"
     with sync_playwright() as pw:
         browser = pw.chromium.launch(channel="chrome")
         for width, height in [(390, 844), (1440, 960)]:
+            check_changes(browser, folder.parent, width, height)
             for name in ["arena_report.html", "routing.html"]:
                 page = browser.new_page(viewport={"width": width, "height": height})
                 check(page, folder / name)

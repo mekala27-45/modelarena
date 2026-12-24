@@ -78,3 +78,37 @@ class ChangeTests(unittest.TestCase):
         self.assertNotEqual(job.returncode,0)
         self.assertIn("separate",job.stderr)
         self.assertEqual(path.read_text(encoding="utf-8"), source)
+
+    def run_drift(self):
+        self.rows(dict(item_id="a", text="same"))
+        return subprocess.run(
+            [sys.executable, "-m", "modelarena.drift", self.file, self.file, "--out", self.file],
+            capture_output=True, text=True,
+        )
+
+    def test_cli_allows_identical_inputs_and_distinct_reports(self):
+        job = self.run_drift()
+        self.assertEqual(job.returncode, 0, job.stderr)
+        self.assertEqual(json.loads(job.stdout)["paired"], 1)
+        self.assertTrue(self.file.with_suffix(".html").is_file())
+        self.assertTrue(self.file.with_suffix(".json").is_file())
+
+    def check_linked_reports(self, link):
+        data = self.file.with_suffix(".json")
+        page = self.file.with_suffix(".html")
+        data.write_bytes(b"previous report")
+        try:
+            link(page, data)
+        except (OSError, NotImplementedError) as exc:
+            self.skipTest(str(exc))
+        job = self.run_drift()
+        self.assertEqual(job.returncode, 2, job.stderr)
+        self.assertIn("separate", job.stderr)
+        self.assertEqual(data.read_bytes(), b"previous report")
+        self.assertEqual(page.read_bytes(), b"previous report")
+
+    def test_cli_rejects_hardlinked_reports_before_either_write(self):
+        self.check_linked_reports(Path.hardlink_to)
+
+    def test_cli_rejects_symlinked_reports_before_either_write(self):
+        self.check_linked_reports(Path.symlink_to)

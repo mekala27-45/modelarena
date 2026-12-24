@@ -26,7 +26,7 @@ These ten cases illustrate the failure mode. The overall test is inconclusive. G
 
 ## Compare your own predictions
 
-Use a UTF-8 CSV with these seven columns in any order. Each row is one prediction.
+Use a UTF-8 CSV with these seven required columns in any order. Each row is one prediction.
 
 ```csv
 query_id,slice,label,model,prob,latency_ms,cost_usd
@@ -44,6 +44,18 @@ python -m modelarena.cli compare predictions.csv --resamples 2000 --html-out rep
 ```
 
 The default paths are `reports/arena_report.html` and `reports/arena_report.json`. Running another comparison replaces those files. Specify separate paths to keep both. Reports contain model and group names and aggregate results. Query IDs and individual probabilities stay out of the reports.
+
+### Keep queries from the same source together
+
+If several queries come from one session or document, add a `cluster_id` column. Use the same nonblank ID for every prediction from that source, across all models. Provide at least two independent sources. A cluster can span multiple reporting slices.
+
+```sh
+python -m modelarena.cli compare examples/clustered.csv --html-out reports/clustered.html --json-out reports/clustered.json
+```
+
+In [this example](examples/clustered.csv), the candidate fixes eight queries and loses two out of twelve. That is a 50 percentage point gain, but all eight fixes come from one session. With only three sessions the paired test is inconclusive. The report shows the number of clusters and the size of the largest one. It omits the cluster IDs.
+
+Each query still counts equally toward accuracy. For each bootstrap draw, ModelArena samples as many clusters as the input contains, with replacement. It divides the sum of the selected differences by the number of queries drawn, including repeats. The randomization test flips the sign once per cluster, assuming the two models can be swapped within each whole cluster under the null. With few clusters, the test has limited resolution and intervals can be unstable. Cohen's d and slice counts remain query-level descriptions.
 
 ## Reproduce the four-model benchmark
 
@@ -69,7 +81,7 @@ The [generator](modelarena/data.py) also simulates pairwise preferences using sq
 - Group warnings in JSON compare every model to the overall accuracy leader. The default threshold is an eight percentage point loss. The interactive table compares the two selected models directly.
 - [The frontier](modelarena/ranking.py) uses unrounded accuracy, p95 latency and mean cost per thousand requests. The report also includes macro F1, Brier score and expected calibration error.
 
-The pipeline holds a complete query-by-model matrix in memory. Resampling work scales with the number of query rows per model, the number of pairs and the resample count. Use independent evaluation queries. Repeated observations from the same source may need a grouped analysis.
+The pipeline holds a complete query-by-model matrix in memory. Resampling work scales with the number of independent units, model pairs and resamples. Without `cluster_id`, each query is treated as an independent unit.
 
 ## Inspect two text exports
 
@@ -92,7 +104,7 @@ Open `reports/changes.html`. Start with invoice-108 to compare the refund window
 python -m unittest discover -s tests -v
 ```
 
-[CI](.github/workflows/ci.yml) also generates both examples and exercises the report in Chrome at 390 and 1,440 pixels. Playwright is needed only for those [browser checks](checks/browser.py).
+[CI](.github/workflows/ci.yml) also exercises the routing, clustered and benchmark reports in Chrome at 390 and 1,440 pixels. Playwright is needed only for those [browser checks](checks/browser.py).
 
 ## License
 

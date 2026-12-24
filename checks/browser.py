@@ -2,6 +2,8 @@
 
 import json
 from pathlib import Path
+import subprocess
+import sys
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -16,7 +18,12 @@ def check(page, path):
     models = [r["model"] for r in report["leaderboard"]]
     expect(page.locator("#models tr")).to_have_count(len(models))
     expect(page.locator("#groups tr")).to_have_count(len(report["slice_sizes"]))
-    if report["source"] == "csv":
+    if "resampling" in report:
+        expect(page.locator("#bt")).to_be_hidden()
+        expect(page.locator("#sampling")).to_contain_text("3 clusters. The largest contains 8 queries")
+        expect(page.locator("#sampling")).to_contain_text("one sign per cluster")
+        assert "session-alpha" not in page.content()
+    elif report["source"] == "csv":
         expect(page.locator("#bt")).to_be_hidden()
         expect(page.locator("#delta")).to_have_text("+20.00 pp")
         expect(page.locator("#detail")).to_contain_text("priority")
@@ -69,9 +76,6 @@ def check(page, path):
 
 
 def check_changes(browser, root, width, height):
-    import subprocess
-    import sys
-
     report = root / "reports" / "changes.html"
     subprocess.run([
         sys.executable, "-m", "modelarena.drift", "examples/first.jsonl",
@@ -114,11 +118,15 @@ def check_changes(browser, root, width, height):
 
 if __name__ == "__main__":
     folder = Path(__file__).resolve().parents[1] / "reports"
+    subprocess.run([
+        sys.executable, "-m", "modelarena.cli", "compare", "examples/clustered.csv",
+        "--json-out", "reports/clustered.json", "--html-out", "reports/clustered.html",
+    ], cwd=folder.parent, check=True)
     with sync_playwright() as pw:
         browser = pw.chromium.launch(channel="chrome")
         for width, height in [(390, 844), (1440, 960)]:
             check_changes(browser, folder.parent, width, height)
-            for name in ["arena_report.html", "routing.html"]:
+            for name in ["arena_report.html", "routing.html", "clustered.html"]:
                 page = browser.new_page(viewport={"width": width, "height": height})
                 check(page, folder / name)
                 page.close()

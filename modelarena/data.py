@@ -23,6 +23,7 @@ class ArenaDataset:
     slices: List[str]
     predictions: Dict[str, List[ModelPrediction]]
     pairwise_matches: List[Tuple[str, str, str]]
+    cluster_ids: List[str] | None = None
 
 
 def _sigmoid(x: float) -> float:

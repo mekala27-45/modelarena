@@ -12,6 +12,7 @@ from .data import ArenaDataset
 from .metrics import (
     accuracy,
     brier_score,
+    cluster_members,
     expected_calibration_error,
     holm_bonferroni,
     log_loss,
@@ -60,6 +61,13 @@ def run_arena(
         raise ValueError("expected positive resamples and 0 < alpha < 1")
     if not 0 <= regression_drop_limit <= 1:
         raise ValueError("expected a regression drop limit from 0 to 1")
+    clusters = dataset.cluster_ids
+    metadata = {}
+    if clusters is not None:
+        sizes = [len(group) for group in cluster_members(clusters, n)]
+        metadata["resampling"] = {
+            "unit": "cluster", "n_clusters": len(sizes), "largest_cluster": max(sizes)
+        }
     votes = dataset.pairwise_matches
     bt_scores = bradley_terry_ratings(models, votes) if votes else {}
     bias = position_bias_audit(votes) if votes else None
@@ -128,10 +136,11 @@ def run_arena(
             ma, mb = models[i], models[j]
             sa, sb = per_item_correct[ma], per_item_correct[mb]
             delta, ci_lo, ci_hi = paired_bootstrap_ci(
-                sa, sb, n_resamples=n_resamples, alpha=alpha, seed=seed + i * 31 + j
+                sa, sb, n_resamples=n_resamples, alpha=alpha, seed=seed + i * 31 + j,
+                cluster_ids=clusters,
             )
             pval = paired_randomization_pvalue(
-                sa, sb, n_resamples=n_resamples, seed=seed + i * 31 + j
+                sa, sb, n_resamples=n_resamples, seed=seed + i * 31 + j, cluster_ids=clusters,
             )
             d = paired_cohens_d(sa, sb)
             raw_pvals[ma, mb] = pval
@@ -186,6 +195,7 @@ def run_arena(
                 )
 
     return {
+        **metadata,
         "n_queries": len(dataset.query_ids),
         "n_resamples": n_resamples,
         "alpha": alpha,
@@ -204,6 +214,17 @@ def render_html_report(report: Dict[str, object], output_path: str | Path) -> Pa
     """Embed only aggregate data. User-provided labels stay text in the browser."""
     payload = json.dumps(report, allow_nan=False).replace("<", "\\u003c")
     template = Path(__file__).with_name("report.html").read_text(encoding="utf-8")
+    sampling_note = ""
+    if sampling := report.get("resampling"):
+        largest = sampling["largest_cluster"]
+        noun = "query" if largest == 1 else "queries"
+        sampling_note = (
+            '<p class="hint" id="sampling">'
+            f'{sampling["n_clusters"]:,} clusters. The largest contains {largest:,} {noun}. '
+            'Each query has equal weight. The bootstrap draws whole clusters and the '
+            'sign-flip test uses one sign per cluster. With few clusters, interpret results cautiously.</p>'
+        )
+    template = template.replace("<!--SAMPLING-->", sampling_note)
     # Keep the pair table readable when local scripts are disabled.
     lines = []
     for pair in report["pairwise_tests"]:

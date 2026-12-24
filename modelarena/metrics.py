@@ -84,6 +84,27 @@ def expected_calibration_error(
     return ece
 
 
+def cluster_members(cluster_ids: Sequence[str], n: int) -> list[list[int]]:
+    """Keep first-seen order so renaming a cluster does not change a seeded draw."""
+    if isinstance(cluster_ids, (str, bytes)) or len(cluster_ids) != n:
+        raise ValueError("expected one cluster_id per query")
+    groups: dict[str, list[int]] = {}
+    for i, label in enumerate(cluster_ids):
+        if not isinstance(label, str) or not label.strip():
+            raise ValueError("expected a nonblank cluster_id")
+        groups.setdefault(label.strip(), []).append(i)
+    if len(groups) < 2:
+        raise ValueError("expected at least two clusters")
+    return list(groups.values())
+
+
+def _cluster_totals(diffs: Sequence[float], cluster_ids: Sequence[str]) -> list[tuple[float, int]]:
+    return [
+        (sum(diffs[i] for i in group), len(group))
+        for group in cluster_members(cluster_ids, len(diffs))
+    ]
+
+
 def paired_bootstrap_ci(
     scores_a: Sequence[float],
     scores_b: Sequence[float],
@@ -91,23 +112,33 @@ def paired_bootstrap_ci(
     n_resamples: int = 2000,
     alpha: float = 0.05,
     seed: int = 42,
+    cluster_ids: Sequence[str] | None = None,
 ) -> Tuple[float, float, float]:
-    """Return (observed_delta_a_minus_b, ci_low, ci_high) via paired bootstrap."""
+    """Bootstrap whole units, weighting the observed and resampled deltas by query."""
     if len(scores_a) != len(scores_b):
         raise ValueError("Paired arrays must have equal length.")
     n = len(scores_a)
-    if n == 0:
+    if n == 0 and cluster_ids is None:
         return 0.0, 0.0, 0.0
 
     diffs = [a - b for a, b in zip(scores_a, scores_b)]
+    groups = _cluster_totals(diffs, cluster_ids) if cluster_ids is not None else None
     obs = mean(diffs)
     rng = random.Random(seed)
     boot_means = []
     for _ in range(n_resamples):
         total = 0.0
-        for _ in range(n):
-            total += diffs[rng.randrange(n)]
-        boot_means.append(total / n)
+        if groups is None:
+            for _ in range(n):
+                total += diffs[rng.randrange(n)]
+            count = n
+        else:
+            count = 0
+            for _ in range(len(groups)):
+                subtotal, size = groups[rng.randrange(len(groups))]
+                total += subtotal
+                count += size
+        boot_means.append(total / count)
 
     lo = percentile(boot_means, 100.0 * (alpha / 2.0))
     hi = percentile(boot_means, 100.0 * (1.0 - alpha / 2.0))
@@ -120,15 +151,17 @@ def paired_randomization_pvalue(
     *,
     n_resamples: int = 2000,
     seed: int = 42,
+    cluster_ids: Sequence[str] | None = None,
 ) -> float:
-    """Two-sided paired sign-flip randomization test p-value."""
+    """Two-sided paired test with one random sign per independent unit."""
     if len(scores_a) != len(scores_b):
         raise ValueError("Paired arrays must have equal length.")
     n = len(scores_a)
-    if n == 0:
+    if n == 0 and cluster_ids is None:
         return 1.0
 
     diffs = [a - b for a, b in zip(scores_a, scores_b)]
+    units = diffs if cluster_ids is None else [s for s, _ in _cluster_totals(diffs, cluster_ids)]
     obs = abs(mean(diffs))
     if obs == 0.0:
         return 1.0
@@ -137,7 +170,7 @@ def paired_randomization_pvalue(
     extreme = 0
     for _ in range(n_resamples):
         total = 0.0
-        for d in diffs:
+        for d in units:
             total += d if rng.random() < 0.5 else -d
         if abs(total / n) >= obs - 1e-12:
             extreme += 1

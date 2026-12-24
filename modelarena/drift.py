@@ -142,6 +142,13 @@ def render(report: dict) -> str:
     return page.replace("/* REPORT */", data.replace("<", r"\u003c"))
 
 
+def same_path(left: Path, right: Path) -> bool:
+    # Resolve symlinks even if the target is new. Check existing files for hard links.
+    if left.resolve() == right.resolve():
+        return True
+    return left.exists() and right.exists() and left.samefile(right)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("before", type=Path)
@@ -152,8 +159,9 @@ def main() -> None:
     args = parser.parse_args()
     outputs = [args.out.with_suffix(s) for s in (".json", ".html")]
     try:
-        if any(out.resolve() == src.resolve() or (out.exists() and out.samefile(src))
-               for out in outputs for src in (args.before, args.after)):
+        if same_path(outputs[0], outputs[1]):
+            raise ValueError("Choose separate files for the JSON and HTML reports")
+        if any(same_path(out, src) for out in outputs for src in (args.before, args.after)):
             raise ValueError("Choose an output path separate from the inputs")
         report = compare(read(args.before), read(args.after), args.include_text)
         html = render(report)

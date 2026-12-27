@@ -105,6 +105,11 @@ def _cluster_totals(diffs: Sequence[float], cluster_ids: Sequence[str]) -> list[
     ]
 
 
+def _check_resamples(n: int) -> None:
+    if isinstance(n, bool) or not isinstance(n, int) or n < 1:
+        raise ValueError("n_resamples must be a positive integer")
+
+
 def paired_bootstrap_ci(
     scores_a: Sequence[float],
     scores_b: Sequence[float],
@@ -115,6 +120,9 @@ def paired_bootstrap_ci(
     cluster_ids: Sequence[str] | None = None,
 ) -> Tuple[float, float, float]:
     """Bootstrap whole units, weighting the observed and resampled deltas by query."""
+    if not 0 < alpha < 1:
+        raise ValueError("alpha must be between zero and one")
+    _check_resamples(n_resamples)
     if len(scores_a) != len(scores_b):
         raise ValueError("Paired arrays must have equal length.")
     n = len(scores_a)
@@ -154,6 +162,7 @@ def paired_randomization_pvalue(
     cluster_ids: Sequence[str] | None = None,
 ) -> float:
     """Two-sided paired test with one random sign per independent unit."""
+    _check_resamples(n_resamples)
     if len(scores_a) != len(scores_b):
         raise ValueError("Paired arrays must have equal length.")
     n = len(scores_a)
@@ -162,17 +171,17 @@ def paired_randomization_pvalue(
 
     diffs = [a - b for a, b in zip(scores_a, scores_b)]
     units = diffs if cluster_ids is None else [s for s, _ in _cluster_totals(diffs, cluster_ids)]
-    obs = abs(mean(diffs))
+    # Compare sums: every permutation has the same query count. A fixed
+    # absolute tolerance makes every draw extreme for small score units.
+    obs = abs(math.fsum(units))
     if obs == 0.0:
         return 1.0
 
     rng = random.Random(seed)
     extreme = 0
     for _ in range(n_resamples):
-        total = 0.0
-        for d in units:
-            total += d if rng.random() < 0.5 else -d
-        if abs(total / n) >= obs - 1e-12:
+        magnitude = abs(math.fsum(d if rng.random() < 0.5 else -d for d in units))
+        if magnitude >= obs or math.isclose(magnitude, obs, rel_tol=1e-12, abs_tol=0.0):
             extreme += 1
     return (extreme + 1) / (n_resamples + 1)
 
